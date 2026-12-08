@@ -20,7 +20,6 @@ import com.example.data.TourCategory
 import com.example.data.TourRepository
 import com.example.data.TourScene
 import com.example.data.UiState
-import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -42,8 +41,7 @@ import java.util.UUID
 @OptIn(ExperimentalCoroutinesApi::class)
 class TourStudioViewModel(
     private val repository: TourRepository,
-    private val preferencesRepository: PreferencesRepository,
-    private val currentUserId: String
+    private val preferencesRepository: PreferencesRepository
 ) : ViewModel() {
 
     private val _selectedTourId = MutableStateFlow<String?>(null)
@@ -68,7 +66,7 @@ class TourStudioViewModel(
             initialValue = StudioPreferences()
         )
 
-    val toursState: StateFlow<UiState<List<Tour>>> = repository.observeTours(currentUserId)
+    val toursState: StateFlow<UiState<List<Tour>>> = repository.observeTours()
         .asUiState("خطا در بارگذاری تورها")
         .stateIn(
             scope = viewModelScope,
@@ -81,7 +79,7 @@ class TourStudioViewModel(
             if (tourId.isNullOrBlank()) {
                 flowOf<UiState<List<TourScene>>>(UiState.Success(emptyList()))
             } else {
-                repository.observeScenes(currentUserId, tourId)
+                repository.observeScenes(tourId)
                     .asUiState("خطا در بارگذاری صحنه‌ها")
             }
         }
@@ -96,7 +94,7 @@ class TourStudioViewModel(
             if (tourId.isNullOrBlank()) {
                 flowOf<UiState<List<Hotspot>>>(UiState.Success(emptyList()))
             } else {
-                repository.observeHotspots(currentUserId, tourId)
+                repository.observeHotspots(tourId)
                     .asUiState("خطا در بارگذاری نقاط تعاملی")
             }
         }
@@ -111,7 +109,7 @@ class TourStudioViewModel(
             if (tourId.isNullOrBlank()) {
                 flowOf<UiState<List<ArSpatialPin>>>(UiState.Success(emptyList()))
             } else {
-                repository.observeArPins(currentUserId, tourId)
+                repository.observeArPins(tourId)
                     .asUiState("خطا در بارگذاری پین‌های واقعیت افزوده")
             }
         }
@@ -124,13 +122,9 @@ class TourStudioViewModel(
     private fun <T> Flow<T>.asUiState(fallbackMsg: String): Flow<UiState<T>> =
         map<T, UiState<T>> { UiState.Success(it) }
             .catch { error ->
-                val firestoreError = generateSequence(error) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
-                    .firstOrNull()
-                if (firestoreError == null && error is CancellationException) throw error
-                val rootError = firestoreError ?: error
-                Log.w(TAG, fallbackMsg, rootError)
-                emit(UiState.Error(rootError.localizedMessage ?: fallbackMsg))
+                if (error is CancellationException) throw error
+                Log.w(TAG, fallbackMsg, error)
+                emit(UiState.Error(error.localizedMessage ?: fallbackMsg))
             }
 
     fun selectTour(tourId: String?) {
@@ -306,8 +300,7 @@ class TourStudioViewModel(
 
     fun deleteScene(tourId: String, sceneId: String) {
         viewModelScope.launch {
-            val tour = (toursState.value as? UiState.Success)?.data?.firstOrNull { it.id == tourId }
-            val res = repository.deleteScene(tourId, sceneId, tour?.sceneCount ?: 0L)
+            val res = repository.deleteScene(tourId, sceneId)
             res.onSuccess {
                 _events.tryEmit("صحنه حذف شد")
             }.onFailure { e ->
@@ -349,8 +342,7 @@ class TourStudioViewModel(
 
     fun deleteHotspot(tourId: String, hotspotId: String) {
         viewModelScope.launch {
-            val tour = (toursState.value as? UiState.Success)?.data?.firstOrNull { it.id == tourId }
-            val res = repository.deleteHotspot(tourId, hotspotId, tour?.hotspotCount ?: 0L)
+            val res = repository.deleteHotspot(tourId, hotspotId)
             res.onSuccess {
                 _events.tryEmit("نقطه تعاملی حذف شد")
             }.onFailure { e ->
@@ -390,8 +382,7 @@ class TourStudioViewModel(
 
     fun deleteArPin(tourId: String, pinId: String) {
         viewModelScope.launch {
-            val tour = (toursState.value as? UiState.Success)?.data?.firstOrNull { it.id == tourId }
-            val res = repository.deleteArPin(tourId, pinId, tour?.arPinCount ?: 0L)
+            val res = repository.deleteArPin(tourId, pinId)
             res.onSuccess {
                 _events.tryEmit("پین واقعیت افزوده حذف شد")
             }.onFailure { e ->

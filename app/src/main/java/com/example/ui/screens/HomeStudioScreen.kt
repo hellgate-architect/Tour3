@@ -97,7 +97,6 @@ fun HomeStudioScreen(
     processingProgress: Float?,
     processingLabel: String,
     defaultPreset: CameraPreset,
-    userName: String,
     onCreateTour: (title: String, description: String, category: TourCategory, preset: CameraPreset, onCreated: (String) -> Unit) -> Unit,
     onDeleteTour: (String) -> Unit,
     onOpenTourDetail: (String) -> Unit,
@@ -133,7 +132,6 @@ fun HomeStudioScreen(
             // Studio Header Banner
             item(span = { GridItemSpan(maxLineSpan) }) {
                 StudioHeroHeader(
-                    userName = userName,
                     tours = (toursState as? UiState.Success)?.data.orEmpty(),
                     onStartCapture = { onOpenCamera360(null) },
                     onPickGallery = {
@@ -268,7 +266,7 @@ fun HomeStudioScreen(
                                         type = "text/plain"
                                         putExtra(
                                             Intent.EXTRA_TEXT,
-                                            "تور مجازی ۳۶۰ درجه «${tour.title}» (${tour.sceneCount} صحنه، ${tour.hotspotCount} نقطه تعاملی، ${tour.arPinCount} پین AR) ساخته شده با تورنگار ۳۶۰"
+                                            "تور مجازی ۳۶۰ درجه «${tour.title}» (${tour.sceneCount} صحنه، ${tour.hotspotCount} نقطه تعاملی، ${tour.arPinCount} پین AR) ساخته شده با Jalali 360Tour"
                                         )
                                     }
                                     context.startActivity(Intent.createChooser(shareIntent, "اشتراک‌گذاری تور مجازی"))
@@ -350,7 +348,6 @@ fun HomeStudioScreen(
 
 @Composable
 private fun StudioHeroHeader(
-    userName: String,
     tours: List<Tour>,
     onStartCapture: () -> Unit,
     onPickGallery: () -> Unit,
@@ -393,7 +390,7 @@ private fun StudioHeroHeader(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (userName.isNotBlank()) "سلام، $userName" else "استودیو تورنگار ۳۶۰",
+                            text = "استودیو Jalali 360Tour",
                             style = MaterialTheme.typography.titleMedium,
                             color = CyanSpatial
                         )

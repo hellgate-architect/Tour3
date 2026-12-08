@@ -1,10 +1,9 @@
 package com.example.data
 
-import androidx.annotation.Keep
-import com.google.firebase.Timestamp
-import com.google.firebase.firestore.DocumentId
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.IgnoreExtraProperties
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
 
 sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
@@ -72,11 +71,9 @@ enum class ArPinType(val labelFa: String) {
     }
 }
 
-@Keep
-@IgnoreExtraProperties
+@Entity(tableName = "tours")
 data class Tour(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    @PrimaryKey val id: String,
     val title: String = "",
     val description: String = "",
     val category: String = TourCategory.ARCHITECTURE.name,
@@ -85,32 +82,27 @@ data class Tour(
     val hotspotCount: Long = 0L,
     val arPinCount: Long = 0L,
     val cameraPreset: String = CameraPreset.AUTO_PRO.name,
-    val createdAt: Timestamp? = null,
-    val updatedAt: Timestamp? = null
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
 ) {
     fun categoryEnum(): TourCategory = TourCategory.fromRaw(category)
     fun cameraPresetEnum(): CameraPreset = CameraPreset.fromRaw(cameraPreset)
-
-    fun toCreateMap(uid: String): Map<String, Any> = mapOf(
-        "userId" to uid,
-        "title" to title.trim().take(80),
-        "description" to description.trim().take(400),
-        "category" to TourCategory.fromRaw(category).name,
-        "coverLocalPath" to coverLocalPath.take(500),
-        "sceneCount" to sceneCount.coerceIn(0L, 100L),
-        "hotspotCount" to hotspotCount.coerceIn(0L, 500L),
-        "arPinCount" to arPinCount.coerceIn(0L, 500L),
-        "cameraPreset" to CameraPreset.fromRaw(cameraPreset).name,
-        "createdAt" to FieldValue.serverTimestamp(),
-        "updatedAt" to FieldValue.serverTimestamp()
-    )
 }
 
-@Keep
-@IgnoreExtraProperties
+@Entity(
+    tableName = "tour_scenes",
+    foreignKeys = [
+        ForeignKey(
+            entity = Tour::class,
+            parentColumns = ["id"],
+            childColumns = ["tourId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("tourId")]
+)
 data class TourScene(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    @PrimaryKey val id: String,
     val tourId: String = "",
     val title: String = "",
     val roomTag: String = "",
@@ -123,35 +115,26 @@ data class TourScene(
     val exposureLocked: Boolean = true,
     val whiteBalanceLocked: Boolean = true,
     val stabilizationEnabled: Boolean = true,
-    val createdAt: Timestamp? = null,
-    val updatedAt: Timestamp? = null
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
 ) {
     fun sourceTypeEnum(): SceneSourceType = SceneSourceType.fromRaw(sourceType)
-
-    fun toCreateMap(uid: String): Map<String, Any> = mapOf(
-        "userId" to uid,
-        "tourId" to tourId,
-        "title" to title.trim().take(80),
-        "roomTag" to roomTag.trim().take(40),
-        "sourceType" to SceneSourceType.fromRaw(sourceType).name,
-        "localImagePath" to localImagePath.take(500),
-        "initialYawDeg" to initialYawDeg.coerceIn(-360.0, 360.0),
-        "initialPitchDeg" to initialPitchDeg.coerceIn(-90.0, 90.0),
-        "orderIndex" to orderIndex.coerceIn(0L, 100L),
-        "captureIso" to captureIso.coerceIn(0L, 25600L),
-        "exposureLocked" to exposureLocked,
-        "whiteBalanceLocked" to whiteBalanceLocked,
-        "stabilizationEnabled" to stabilizationEnabled,
-        "createdAt" to FieldValue.serverTimestamp(),
-        "updatedAt" to FieldValue.serverTimestamp()
-    )
 }
 
-@Keep
-@IgnoreExtraProperties
+@Entity(
+    tableName = "hotspots",
+    foreignKeys = [
+        ForeignKey(
+            entity = Tour::class,
+            parentColumns = ["id"],
+            childColumns = ["tourId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("tourId"), Index("sceneId")]
+)
 data class Hotspot(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    @PrimaryKey val id: String,
     val tourId: String = "",
     val sceneId: String = "",
     val type: String = HotspotType.INFO.name,
@@ -161,32 +144,26 @@ data class Hotspot(
     val yawDeg: Double = 0.0,
     val pitchDeg: Double = 0.0,
     val arDistanceMeters: Double = 2.5,
-    val createdAt: Timestamp? = null,
-    val updatedAt: Timestamp? = null
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
 ) {
     fun typeEnum(): HotspotType = HotspotType.fromRaw(type)
-
-    fun toCreateMap(uid: String): Map<String, Any> = mapOf(
-        "userId" to uid,
-        "tourId" to tourId,
-        "sceneId" to sceneId,
-        "type" to HotspotType.fromRaw(type).name,
-        "label" to label.trim().take(60),
-        "detailText" to detailText.trim().take(300),
-        "targetSceneId" to targetSceneId.take(128),
-        "yawDeg" to yawDeg.coerceIn(-360.0, 360.0),
-        "pitchDeg" to pitchDeg.coerceIn(-90.0, 90.0),
-        "arDistanceMeters" to arDistanceMeters.coerceIn(0.5, 50.0),
-        "createdAt" to FieldValue.serverTimestamp(),
-        "updatedAt" to FieldValue.serverTimestamp()
-    )
 }
 
-@Keep
-@IgnoreExtraProperties
+@Entity(
+    tableName = "ar_spatial_pins",
+    foreignKeys = [
+        ForeignKey(
+            entity = Tour::class,
+            parentColumns = ["id"],
+            childColumns = ["tourId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("tourId")]
+)
 data class ArSpatialPin(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    @PrimaryKey val id: String,
     val tourId: String = "",
     val linkedSceneId: String = "",
     val title: String = "",
@@ -195,22 +172,8 @@ data class ArSpatialPin(
     val azimuthDeg: Double = 0.0,
     val elevationDeg: Double = 0.0,
     val distanceMeters: Double = 2.0,
-    val createdAt: Timestamp? = null,
-    val updatedAt: Timestamp? = null
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
 ) {
     fun pinTypeEnum(): ArPinType = ArPinType.fromRaw(pinType)
-
-    fun toCreateMap(uid: String): Map<String, Any> = mapOf(
-        "userId" to uid,
-        "tourId" to tourId,
-        "linkedSceneId" to linkedSceneId.take(128),
-        "title" to title.trim().take(60),
-        "note" to note.trim().take(250),
-        "pinType" to ArPinType.fromRaw(pinType).name,
-        "azimuthDeg" to azimuthDeg.coerceIn(-360.0, 360.0),
-        "elevationDeg" to elevationDeg.coerceIn(-90.0, 90.0),
-        "distanceMeters" to distanceMeters.coerceIn(0.5, 30.0),
-        "createdAt" to FieldValue.serverTimestamp(),
-        "updatedAt" to FieldValue.serverTimestamp()
-    )
 }

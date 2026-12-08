@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "TourNegar360"
+rootProject.name = "Jalali360Tour"
 
 include(":app")

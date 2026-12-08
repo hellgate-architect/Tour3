@@ -30,13 +30,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -56,7 +52,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.example.auth.AuthScreen
 import com.example.data.CameraPreset
 import com.example.data.PreferencesRepository
 import com.example.data.TourRepository
@@ -70,10 +65,6 @@ import com.example.ui.screens.TourViewer360Screen
 import com.example.ui.theme.CyanSpatial
 import com.example.ui.theme.TourNegarTheme
 import com.example.ui.viewmodel.TourStudioViewModel
-import com.google.firebase.Firebase
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FirebaseFirestore
 
 private const val ROUTE_HOME = "home"
 private const val ROUTE_CAMERA = "camera"
@@ -103,56 +94,20 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun AppRoot() {
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
-        }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
-    }
-
-    val user = currentUser
-    if (user == null) {
-        TourNegarTheme(darkTheme = true) {
-            AuthScreen(
-                onAuthSuccess = {
-                    currentUser = Firebase.auth.currentUser
-                }
-            )
-        }
-    } else {
-        val uid = user.uid
-        key(uid) {
-            TourStudioShell(
-                currentUserId = uid,
-                userEmail = user.email.orEmpty(),
-                userName = user.displayName.orEmpty()
-            )
-        }
-    }
+    TourStudioShell()
 }
 
 @Composable
-private fun TourStudioShell(
-    currentUserId: String,
-    userEmail: String,
-    userName: String
-) {
+private fun TourStudioShell() {
     val viewModel: TourStudioViewModel = viewModel(
-        key = currentUserId,
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
                 }
-                val databaseId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(databaseId)
                 TourStudioViewModel(
-                    repository = TourRepository(db),
-                    preferencesRepository = PreferencesRepository(app.applicationContext),
-                    currentUserId = currentUserId
+                    repository = TourRepository(app.applicationContext),
+                    preferencesRepository = PreferencesRepository(app.applicationContext)
                 )
             }
         }
@@ -283,7 +238,6 @@ private fun TourStudioShell(
                                     processingProgress = processingProgress,
                                     processingLabel = processingLabel,
                                     defaultPreset = preferences.defaultCameraPreset,
-                                    userName = userName,
                                     onCreateTour = { title, desc, cat, preset, onCreated ->
                                         viewModel.createTour(title, desc, cat, preset, onCreated)
                                     },
@@ -512,8 +466,6 @@ private fun TourStudioShell(
 
                             composable(ROUTE_SETTINGS) {
                                 SettingsScreen(
-                                    userEmail = userEmail,
-                                    userName = userName,
                                     preferences = preferences,
                                     onToggleDarkTheme = { viewModel.setDarkTheme(it) },
                                     onToggleAutoOptimize = { viewModel.setAutoOptimizeCamera(it) },
@@ -522,10 +474,7 @@ private fun TourStudioShell(
                                     },
                                     onToggleGridOverlay = { viewModel.setGridOverlay(it) },
                                     onToggleGyroMagicWindow = { viewModel.setGyroMagicWindow(it) },
-                                    onToggleHapticSnap = { viewModel.setHapticSnap(it) },
-                                    onSignedOut = {
-                                        // AuthStateListener updates currentUser to null cleanly
-                                    }
+                                    onToggleHapticSnap = { viewModel.setHapticSnap(it) }
                                 )
                             }
                         }

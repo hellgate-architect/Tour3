@@ -1,135 +1,22 @@
 package com.example.data
 
 import android.content.Context
-import com.example.R
-import com.google.firebase.Firebase
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.FirebaseFirestoreException
-import com.google.firebase.firestore.Query
-import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.tasks.await
+import java.util.UUID
 
 class TourRepository(
-    private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val dao: TourDao
 ) {
-    constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
-        )
-    )
+    constructor(context: Context) : this(TourDatabase.getInstance(context).tourDao())
 
-    private fun requireUserId(): String =
-        auth.currentUser?.uid
-            ?: throw IllegalStateException("کاربر باید با حساب گوگل وارد شده باشد.")
+    fun observeTours(): Flow<List<Tour>> = dao.observeTours()
 
-    private fun toursCol(uid: String) =
-        db.collection("users").document(uid).collection("tours")
+    fun observeScenes(tourId: String): Flow<List<TourScene>> = dao.observeScenes(tourId)
 
-    private fun scenesCol(uid: String, tourId: String) =
-        toursCol(uid).document(tourId).collection("scenes")
+    fun observeHotspots(tourId: String): Flow<List<Hotspot>> = dao.observeHotspots(tourId)
 
-    private fun hotspotsCol(uid: String, tourId: String) =
-        toursCol(uid).document(tourId).collection("hotspots")
-
-    private fun arPinsCol(uid: String, tourId: String) =
-        toursCol(uid).document(tourId).collection("arPins")
-
-    fun observeTours(userId: String): Flow<List<Tour>> = flow {
-        val uid = requireUserId()
-        check(uid == userId) { "کاربر فعلی تغییر کرده است." }
-        val path = "users/$uid/tours"
-        emitAll(
-            toursCol(uid)
-                .orderBy("updatedAt", Query.Direction.DESCENDING)
-                .snapshots()
-                .map { snap ->
-                    snap.toObjects(Tour::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                }
-                .catch { error ->
-                    logStreamErrorIfActive(error, OperationType.LIST, path, uid)
-                    throw error
-                }
-        )
-    }
-
-    fun observeScenes(userId: String, tourId: String): Flow<List<TourScene>> = flow {
-        val uid = requireUserId()
-        check(uid == userId && tourId.isNotBlank())
-        val path = "users/$uid/tours/$tourId/scenes"
-        emitAll(
-            scenesCol(uid, tourId)
-                .orderBy("orderIndex", Query.Direction.ASCENDING)
-                .snapshots()
-                .map { snap ->
-                    snap.toObjects(TourScene::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                }
-                .catch { error ->
-                    logStreamErrorIfActive(error, OperationType.LIST, path, uid)
-                    throw error
-                }
-        )
-    }
-
-    fun observeHotspots(userId: String, tourId: String): Flow<List<Hotspot>> = flow {
-        val uid = requireUserId()
-        check(uid == userId && tourId.isNotBlank())
-        val path = "users/$uid/tours/$tourId/hotspots"
-        emitAll(
-            hotspotsCol(uid, tourId)
-                .snapshots()
-                .map { snap ->
-                    snap.toObjects(Hotspot::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                }
-                .catch { error ->
-                    logStreamErrorIfActive(error, OperationType.LIST, path, uid)
-                    throw error
-                }
-        )
-    }
-
-    fun observeArPins(userId: String, tourId: String): Flow<List<ArSpatialPin>> = flow {
-        val uid = requireUserId()
-        check(uid == userId && tourId.isNotBlank())
-        val path = "users/$uid/tours/$tourId/arPins"
-        emitAll(
-            arPinsCol(uid, tourId)
-                .snapshots()
-                .map { snap ->
-                    snap.toObjects(ArSpatialPin::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                }
-                .catch { error ->
-                    logStreamErrorIfActive(error, OperationType.LIST, path, uid)
-                    throw error
-                }
-        )
-    }
-
-    private fun logStreamErrorIfActive(
-        error: Throwable,
-        operationType: OperationType,
-        path: String,
-        expectedUid: String
-    ) {
-        val firestoreError = generateSequence(error) { it.cause }
-            .filterIsInstance<FirebaseFirestoreException>()
-            .firstOrNull()
-        if (firestoreError == null && error is CancellationException) return
-        val exceptionToLog = firestoreError ?: (error as? Exception)
-        if (exceptionToLog != null && auth.currentUser?.uid == expectedUid) {
-            handleFirestoreError(exceptionToLog, operationType, path)
-        }
-    }
+    fun observeArPins(tourId: String): Flow<List<ArSpatialPin>> = dao.observeArPins(tourId)
 
     suspend fun createTour(
         title: String,
@@ -138,14 +25,14 @@ class TourRepository(
         cameraPreset: CameraPreset
     ): Result<String> {
         val cleanTitle = title.trim()
-        if (cleanTitle.isEmpty()) return Result.failure(IllegalArgumentException("عنوان تور نمی‌تواند خالی باشد"))
-        var docPath = "users/unauthenticated/tours"
+        if (cleanTitle.isEmpty()) {
+            return Result.failure(IllegalArgumentException("عنوان تور نمی‌تواند خالی باشد"))
+        }
         return try {
-            val uid = requireUserId()
-            val docRef = toursCol(uid).document()
-            docPath = docRef.path
+            val now = System.currentTimeMillis()
+            val newId = UUID.randomUUID().toString()
             val tour = Tour(
-                userId = uid,
+                id = newId,
                 title = cleanTitle.take(80),
                 description = description.trim().take(400),
                 category = category.name,
@@ -153,14 +40,15 @@ class TourRepository(
                 sceneCount = 0L,
                 hotspotCount = 0L,
                 arPinCount = 0L,
-                cameraPreset = cameraPreset.name
+                cameraPreset = cameraPreset.name,
+                createdAt = now,
+                updatedAt = now
             )
-            docRef.set(tour.toCreateMap(uid)).await()
-            Result.success(docRef.id)
+            dao.insertTour(tour)
+            Result.success(newId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, docPath)
             Result.failure(e)
         }
     }
@@ -176,52 +64,33 @@ class TourRepository(
         if (cleanTitle.isEmpty() || tourId.isBlank()) {
             return Result.failure(IllegalArgumentException("اطلاعات تور نامعتبر است"))
         }
-        var docPath = "users/unauthenticated/tours/$tourId"
         return try {
-            val uid = requireUserId()
-            val docRef = toursCol(uid).document(tourId)
-            docPath = docRef.path
-            docRef.update(
-                mapOf(
-                    "title" to cleanTitle.take(80),
-                    "description" to description.trim().take(400),
-                    "category" to category.name,
-                    "cameraPreset" to cameraPreset.name,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            dao.updateTourMetadata(
+                tourId = tourId,
+                title = cleanTitle.take(80),
+                description = description.trim().take(400),
+                category = category.name,
+                cameraPreset = cameraPreset.name,
+                updatedAt = System.currentTimeMillis()
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, docPath)
             Result.failure(e)
         }
     }
 
     suspend fun deleteTour(tourId: String): Result<Unit> {
-        if (tourId.isBlank()) return Result.failure(IllegalArgumentException("شناسه تور نامعتبر است"))
-        var docPath = "users/unauthenticated/tours/$tourId"
+        if (tourId.isBlank()) {
+            return Result.failure(IllegalArgumentException("شناسه تور نامعتبر است"))
+        }
         return try {
-            val uid = requireUserId()
-            val tourRef = toursCol(uid).document(tourId)
-            docPath = tourRef.path
-
-            val scenesSnap = scenesCol(uid, tourId).get().await()
-            val hotspotsSnap = hotspotsCol(uid, tourId).get().await()
-            val pinsSnap = arPinsCol(uid, tourId).get().await()
-
-            val batch = db.batch()
-            scenesSnap.documents.forEach { batch.delete(it.reference) }
-            hotspotsSnap.documents.forEach { batch.delete(it.reference) }
-            pinsSnap.documents.forEach { batch.delete(it.reference) }
-            batch.delete(tourRef)
-            batch.commit().await()
+            dao.deleteTourById(tourId)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, docPath)
             Result.failure(e)
         }
     }
@@ -243,15 +112,11 @@ class TourRepository(
         if (tourId.isBlank() || cleanTitle.isEmpty() || localImagePath.isBlank()) {
             return Result.failure(IllegalArgumentException("اطلاعات صحنه کامل نیست"))
         }
-        var docPath = "users/unauthenticated/tours/$tourId/scenes"
         return try {
-            val uid = requireUserId()
-            val tourRef = toursCol(uid).document(tourId)
-            val sceneRef = scenesCol(uid, tourId).document()
-            docPath = sceneRef.path
-
+            val now = System.currentTimeMillis()
+            val sceneId = UUID.randomUUID().toString()
             val scene = TourScene(
-                userId = uid,
+                id = sceneId,
                 tourId = tourId,
                 title = cleanTitle.take(80),
                 roomTag = roomTag.trim().take(40),
@@ -263,63 +128,29 @@ class TourRepository(
                 captureIso = captureIso.coerceIn(0L, 25600L),
                 exposureLocked = exposureLocked,
                 whiteBalanceLocked = whiteBalanceLocked,
-                stabilizationEnabled = stabilizationEnabled
+                stabilizationEnabled = stabilizationEnabled,
+                createdAt = now,
+                updatedAt = now
             )
-
-            val batch = db.batch()
-            batch.set(sceneRef, scene.toCreateMap(uid))
-            val tourUpdates = mutableMapOf<String, Any>(
-                "sceneCount" to FieldValue.increment(1L),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            if (updateCoverIfEmpty) {
-                tourUpdates["coverLocalPath"] = localImagePath.take(500)
-            }
-            batch.update(tourRef, tourUpdates)
-            batch.commit().await()
-            Result.success(sceneRef.id)
+            dao.addSceneWithTourUpdate(scene, updateCoverIfEmpty, now)
+            Result.success(sceneId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, docPath)
             Result.failure(e)
         }
     }
 
-    suspend fun deleteScene(tourId: String, sceneId: String, currentSceneCount: Long): Result<Unit> {
+    suspend fun deleteScene(tourId: String, sceneId: String): Result<Unit> {
         if (tourId.isBlank() || sceneId.isBlank()) {
             return Result.failure(IllegalArgumentException("شناسه صحنه نامعتبر است"))
         }
-        var docPath = "users/unauthenticated/tours/$tourId/scenes/$sceneId"
         return try {
-            val uid = requireUserId()
-            val tourRef = toursCol(uid).document(tourId)
-            val sceneRef = scenesCol(uid, tourId).document(sceneId)
-            docPath = sceneRef.path
-
-            val linkedHotspots = hotspotsCol(uid, tourId)
-                .whereEqualTo("sceneId", sceneId)
-                .get()
-                .await()
-
-            val batch = db.batch()
-            linkedHotspots.documents.forEach { batch.delete(it.reference) }
-            batch.delete(sceneRef)
-            if (currentSceneCount > 0L) {
-                batch.update(
-                    tourRef,
-                    mapOf(
-                        "sceneCount" to FieldValue.increment(-1L),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-            }
-            batch.commit().await()
+            dao.deleteSceneWithTourUpdate(tourId, sceneId, System.currentTimeMillis())
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, docPath)
             Result.failure(e)
         }
     }
@@ -339,15 +170,11 @@ class TourRepository(
         if (tourId.isBlank() || sceneId.isBlank() || cleanLabel.isEmpty()) {
             return Result.failure(IllegalArgumentException("عنوان نقطه تعاملی الزامی است"))
         }
-        var docPath = "users/unauthenticated/tours/$tourId/hotspots"
         return try {
-            val uid = requireUserId()
-            val tourRef = toursCol(uid).document(tourId)
-            val hsRef = hotspotsCol(uid, tourId).document()
-            docPath = hsRef.path
-
+            val now = System.currentTimeMillis()
+            val hotspotId = UUID.randomUUID().toString()
             val hotspot = Hotspot(
-                userId = uid,
+                id = hotspotId,
                 tourId = tourId,
                 sceneId = sceneId,
                 type = type.name,
@@ -356,54 +183,29 @@ class TourRepository(
                 targetSceneId = targetSceneId.take(128),
                 yawDeg = yawDeg.coerceIn(-360.0, 360.0),
                 pitchDeg = pitchDeg.coerceIn(-90.0, 90.0),
-                arDistanceMeters = arDistanceMeters.coerceIn(0.5, 50.0)
+                arDistanceMeters = arDistanceMeters.coerceIn(0.5, 50.0),
+                createdAt = now,
+                updatedAt = now
             )
-            val batch = db.batch()
-            batch.set(hsRef, hotspot.toCreateMap(uid))
-            batch.update(
-                tourRef,
-                mapOf(
-                    "hotspotCount" to FieldValue.increment(1L),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            )
-            batch.commit().await()
-            Result.success(hsRef.id)
+            dao.addHotspotWithTourUpdate(hotspot, now)
+            Result.success(hotspotId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, docPath)
             Result.failure(e)
         }
     }
 
-    suspend fun deleteHotspot(tourId: String, hotspotId: String, currentHotspotCount: Long): Result<Unit> {
+    suspend fun deleteHotspot(tourId: String, hotspotId: String): Result<Unit> {
         if (tourId.isBlank() || hotspotId.isBlank()) {
             return Result.failure(IllegalArgumentException("شناسه نقطه تعاملی نامعتبر است"))
         }
-        var docPath = "users/unauthenticated/tours/$tourId/hotspots/$hotspotId"
         return try {
-            val uid = requireUserId()
-            val tourRef = toursCol(uid).document(tourId)
-            val hsRef = hotspotsCol(uid, tourId).document(hotspotId)
-            docPath = hsRef.path
-            val batch = db.batch()
-            batch.delete(hsRef)
-            if (currentHotspotCount > 0L) {
-                batch.update(
-                    tourRef,
-                    mapOf(
-                        "hotspotCount" to FieldValue.increment(-1L),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-            }
-            batch.commit().await()
+            dao.deleteHotspotWithTourUpdate(tourId, hotspotId, System.currentTimeMillis())
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, docPath)
             Result.failure(e)
         }
     }
@@ -422,15 +224,11 @@ class TourRepository(
         if (tourId.isBlank() || cleanTitle.isEmpty()) {
             return Result.failure(IllegalArgumentException("عنوان پین واقعیت افزوده الزامی است"))
         }
-        var docPath = "users/unauthenticated/tours/$tourId/arPins"
         return try {
-            val uid = requireUserId()
-            val tourRef = toursCol(uid).document(tourId)
-            val pinRef = arPinsCol(uid, tourId).document()
-            docPath = pinRef.path
-
+            val now = System.currentTimeMillis()
+            val pinId = UUID.randomUUID().toString()
             val pin = ArSpatialPin(
-                userId = uid,
+                id = pinId,
                 tourId = tourId,
                 linkedSceneId = linkedSceneId.take(128),
                 title = cleanTitle.take(60),
@@ -438,54 +236,29 @@ class TourRepository(
                 pinType = pinType.name,
                 azimuthDeg = azimuthDeg.coerceIn(-360.0, 360.0),
                 elevationDeg = elevationDeg.coerceIn(-90.0, 90.0),
-                distanceMeters = distanceMeters.coerceIn(0.5, 30.0)
+                distanceMeters = distanceMeters.coerceIn(0.5, 30.0),
+                createdAt = now,
+                updatedAt = now
             )
-            val batch = db.batch()
-            batch.set(pinRef, pin.toCreateMap(uid))
-            batch.update(
-                tourRef,
-                mapOf(
-                    "arPinCount" to FieldValue.increment(1L),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            )
-            batch.commit().await()
-            Result.success(pinRef.id)
+            dao.addArPinWithTourUpdate(pin, now)
+            Result.success(pinId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, docPath)
             Result.failure(e)
         }
     }
 
-    suspend fun deleteArPin(tourId: String, pinId: String, currentPinCount: Long): Result<Unit> {
+    suspend fun deleteArPin(tourId: String, pinId: String): Result<Unit> {
         if (tourId.isBlank() || pinId.isBlank()) {
             return Result.failure(IllegalArgumentException("شناسه پین AR نامعتبر است"))
         }
-        var docPath = "users/unauthenticated/tours/$tourId/arPins/$pinId"
         return try {
-            val uid = requireUserId()
-            val tourRef = toursCol(uid).document(tourId)
-            val pinRef = arPinsCol(uid, tourId).document(pinId)
-            docPath = pinRef.path
-            val batch = db.batch()
-            batch.delete(pinRef)
-            if (currentPinCount > 0L) {
-                batch.update(
-                    tourRef,
-                    mapOf(
-                        "arPinCount" to FieldValue.increment(-1L),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-            }
-            batch.commit().await()
+            dao.deleteArPinWithTourUpdate(tourId, pinId, System.currentTimeMillis())
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, docPath)
             Result.failure(e)
         }
     }
