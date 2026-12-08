@@ -1,0 +1,8 @@
+{
+  "name": "Remix تورنگار ۳۶۰",
+  "description": "اپلیکیشن حرفه‌ای ساخت تور مجازی ۳۶۰ درجه با بهینه‌سازی خودکار دوربین، ورود تصاویر گالری و تجربه تعاملی واقعیت افزوده (AR)",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

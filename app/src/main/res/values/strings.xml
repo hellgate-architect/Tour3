@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">تورنگار ۳۶۰</string>
+    <string name="app_subtitle">استودیوی ساخت تور مجازی و واقعیت افزوده</string>
+    <string name="sign_in_google">ورود با حساب گوگل</string>
+    <string name="sign_in_description">برای ذخیره ابری تورهای مجازی، صحنه‌های ۳۶۰ درجه و پین‌های واقعیت افزوده وارد حساب گوگل شوید.</string>
+    <string name="auth_checking">در حال بررسی حساب کاربری…</string>
+    <string name="nav_studio">تورها</string>
+    <string name="nav_camera">ثبت ۳۶۰°</string>
+    <string name="nav_ar">واقعیت افزوده</string>
+    <string name="nav_settings">تنظیمات</string>
+    <string name="create_tour">ساخت تور جدید</string>
+    <string name="empty_tours_title">هنوز تور مجازی نساخته‌اید</string>
+    <string name="empty_tours_desc">با دوربین هوشمند ۳۶۰ درجه عکس‌برداری کنید یا از تصاویر گالری گوشی تور تعاملی بسازید.</string>
+    <string name="camera_permission_title">دسترسی به دوربین</string>
+    <string name="camera_permission_desc">برای ثبت پانورامای ۳۶۰ درجه و نمایش دروازه‌های واقعیت افزوده (AR) به دوربین نیاز است.</string>
+    <string name="grant_camera_permission">فعال‌سازی دوربین</string>
+    <string name="import_from_gallery">ساخت از گالری</string>
+    <string name="capture_360_btn">شروع ثبت ۳۶۰°</string>
+    <string name="auto_optimize_camera">بهینه‌سازی خودکار دوربین</string>
+    <string name="sign_out">خروج از حساب</string>
+</resources>

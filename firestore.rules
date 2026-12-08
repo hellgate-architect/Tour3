@@ -1,0 +1,241 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTour(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.description is string && data.description.size() <= 400 &&
+             data.category in ['ARCHITECTURE', 'REAL_ESTATE', 'MUSEUM', 'OUTDOOR', 'OTHER'] &&
+             data.coverLocalPath is string && data.coverLocalPath.size() <= 500 &&
+             data.sceneCount is int && data.sceneCount >= 0 && data.sceneCount <= 100 &&
+             data.hotspotCount is int && data.hotspotCount >= 0 && data.hotspotCount <= 500 &&
+             data.arPinCount is int && data.arPinCount >= 0 && data.arPinCount <= 500 &&
+             data.cameraPreset in ['AUTO_PRO', 'INTERIOR_HDR', 'OUTDOOR_DAY', 'LOW_LIGHT'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidScene(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidId(data.tourId) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.roomTag is string && data.roomTag.size() <= 40 &&
+             data.sourceType in ['CAMERA_360', 'GALLERY_PANO', 'GALLERY_MULTI'] &&
+             data.localImagePath is string && data.localImagePath.size() >= 1 && data.localImagePath.size() <= 500 &&
+             data.initialYawDeg is number && data.initialYawDeg >= -360 && data.initialYawDeg <= 360 &&
+             data.initialPitchDeg is number && data.initialPitchDeg >= -90 && data.initialPitchDeg <= 90 &&
+             data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 100 &&
+             data.captureIso is int && data.captureIso >= 0 && data.captureIso <= 25600 &&
+             data.exposureLocked is bool &&
+             data.whiteBalanceLocked is bool &&
+             data.stabilizationEnabled is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidHotspot(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidId(data.tourId) &&
+             isValidId(data.sceneId) &&
+             data.type in ['PORTAL', 'INFO', 'AR_OBJECT', 'HIGHLIGHT'] &&
+             data.label is string && data.label.size() >= 1 && data.label.size() <= 60 &&
+             data.detailText is string && data.detailText.size() <= 300 &&
+             data.targetSceneId is string && data.targetSceneId.size() <= 128 &&
+             data.yawDeg is number && data.yawDeg >= -360 && data.yawDeg <= 360 &&
+             data.pitchDeg is number && data.pitchDeg >= -90 && data.pitchDeg <= 90 &&
+             data.arDistanceMeters is number && data.arDistanceMeters >= 0.5 && data.arDistanceMeters <= 50.0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidArPin(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidId(data.tourId) &&
+             data.linkedSceneId is string && data.linkedSceneId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 60 &&
+             data.note is string && data.note.size() <= 250 &&
+             data.pinType in ['PORTAL', 'INFO', 'MEASUREMENT', 'LANDMARK'] &&
+             data.azimuthDeg is number && data.azimuthDeg >= -360 && data.azimuthDeg <= 360 &&
+             data.elevationDeg is number && data.elevationDeg >= -90 && data.elevationDeg <= 90 &&
+             data.distanceMeters is number && data.distanceMeters >= 0.5 && data.distanceMeters <= 30.0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/tours/{tourId} {
+      allow get: if isOwner(userId) && isValidId(tourId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(tourId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'title', 'description', 'category', 'coverLocalPath',
+                         'sceneCount', 'hotspotCount', 'arPinCount', 'cameraPreset',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'title', 'description', 'category', 'coverLocalPath',
+                         'sceneCount', 'hotspotCount', 'arPinCount', 'cameraPreset',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidTour(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(tourId) &&
+                       isValidTour(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'description', 'category', 'coverLocalPath',
+                         'sceneCount', 'hotspotCount', 'arPinCount', 'cameraPreset', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(tourId);
+
+      match /scenes/{sceneId} {
+        allow get: if isOwner(userId) && isValidId(tourId) && isValidId(sceneId);
+        allow list: if isOwner(userId) && isValidId(tourId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(tourId) &&
+                         isValidId(sceneId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().tourId == tourId &&
+                         incoming().keys().hasAll([
+                           'userId', 'tourId', 'title', 'roomTag', 'sourceType', 'localImagePath',
+                           'initialYawDeg', 'initialPitchDeg', 'orderIndex', 'captureIso',
+                           'exposureLocked', 'whiteBalanceLocked', 'stabilizationEnabled',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'tourId', 'title', 'roomTag', 'sourceType', 'localImagePath',
+                           'initialYawDeg', 'initialPitchDeg', 'orderIndex', 'captureIso',
+                           'exposureLocked', 'whiteBalanceLocked', 'stabilizationEnabled',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidScene(incoming()) &&
+                         (exists(/databases/$(database)/documents/users/$(userId)/tours/$(tourId)) ||
+                          existsAfter(/databases/$(database)/documents/users/$(userId)/tours/$(tourId)));
+
+        allow update: if isOwner(userId) &&
+                         isValidId(tourId) &&
+                         isValidId(sceneId) &&
+                         isValidScene(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().tourId == existing().tourId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'roomTag', 'localImagePath', 'initialYawDeg',
+                           'initialPitchDeg', 'orderIndex', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(tourId) && isValidId(sceneId);
+      }
+
+      match /hotspots/{hotspotId} {
+        allow get: if isOwner(userId) && isValidId(tourId) && isValidId(hotspotId);
+        allow list: if isOwner(userId) && isValidId(tourId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(tourId) &&
+                         isValidId(hotspotId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().tourId == tourId &&
+                         incoming().keys().hasAll([
+                           'userId', 'tourId', 'sceneId', 'type', 'label', 'detailText',
+                           'targetSceneId', 'yawDeg', 'pitchDeg', 'arDistanceMeters',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'tourId', 'sceneId', 'type', 'label', 'detailText',
+                           'targetSceneId', 'yawDeg', 'pitchDeg', 'arDistanceMeters',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidHotspot(incoming()) &&
+                         (exists(/databases/$(database)/documents/users/$(userId)/tours/$(tourId)) ||
+                          existsAfter(/databases/$(database)/documents/users/$(userId)/tours/$(tourId)));
+
+        allow update: if isOwner(userId) &&
+                         isValidId(tourId) &&
+                         isValidId(hotspotId) &&
+                         isValidHotspot(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().tourId == existing().tourId &&
+                         incoming().sceneId == existing().sceneId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'type', 'label', 'detailText', 'targetSceneId',
+                           'yawDeg', 'pitchDeg', 'arDistanceMeters', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(tourId) && isValidId(hotspotId);
+      }
+
+      match /arPins/{pinId} {
+        allow get: if isOwner(userId) && isValidId(tourId) && isValidId(pinId);
+        allow list: if isOwner(userId) && isValidId(tourId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(tourId) &&
+                         isValidId(pinId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().tourId == tourId &&
+                         incoming().keys().hasAll([
+                           'userId', 'tourId', 'linkedSceneId', 'title', 'note',
+                           'pinType', 'azimuthDeg', 'elevationDeg', 'distanceMeters',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'tourId', 'linkedSceneId', 'title', 'note',
+                           'pinType', 'azimuthDeg', 'elevationDeg', 'distanceMeters',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidArPin(incoming()) &&
+                         (exists(/databases/$(database)/documents/users/$(userId)/tours/$(tourId)) ||
+                          existsAfter(/databases/$(database)/documents/users/$(userId)/tours/$(tourId)));
+
+        allow update: if isOwner(userId) &&
+                         isValidId(tourId) &&
+                         isValidId(pinId) &&
+                         isValidArPin(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().tourId == existing().tourId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'linkedSceneId', 'title', 'note', 'pinType',
+                           'azimuthDeg', 'elevationDeg', 'distanceMeters', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(tourId) && isValidId(pinId);
+      }
+    }
+  }
+}

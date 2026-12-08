@@ -1,0 +1,316 @@
+{
+  "entities": {
+    "Tour": {
+      "title": "Tour",
+      "description": "A user-authored 360 virtual tour project with camera optimization preset and scene counts.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID"
+        },
+        "title": {
+          "type": "string",
+          "description": "Display title of the virtual tour"
+        },
+        "description": {
+          "type": "string",
+          "description": "Summary or architectural description of the tour"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["ARCHITECTURE", "REAL_ESTATE", "MUSEUM", "OUTDOOR", "OTHER"],
+          "description": "Tour category"
+        },
+        "coverLocalPath": {
+          "type": "string",
+          "description": "Local file path to the cover panorama thumbnail"
+        },
+        "sceneCount": {
+          "type": "integer",
+          "description": "Number of 360 scenes in this tour"
+        },
+        "hotspotCount": {
+          "type": "integer",
+          "description": "Total interactive hotspots across scenes"
+        },
+        "arPinCount": {
+          "type": "integer",
+          "description": "Total spatial AR pins in this tour"
+        },
+        "cameraPreset": {
+          "type": "string",
+          "enum": ["AUTO_PRO", "INTERIOR_HDR", "OUTDOOR_DAY", "LOW_LIGHT"],
+          "description": "Preferred automatic camera optimization profile"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "description",
+        "category",
+        "coverLocalPath",
+        "sceneCount",
+        "hotspotCount",
+        "arPinCount",
+        "cameraPreset",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TourScene": {
+      "title": "TourScene",
+      "description": "A 360 panoramic scene captured by camera or imported from gallery photos.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID"
+        },
+        "tourId": {
+          "type": "string",
+          "description": "Parent tour document ID"
+        },
+        "title": {
+          "type": "string",
+          "description": "Scene or room name"
+        },
+        "roomTag": {
+          "type": "string",
+          "description": "Optional room label or floor tag"
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["CAMERA_360", "GALLERY_PANO", "GALLERY_MULTI"],
+          "description": "How the panorama was created"
+        },
+        "localImagePath": {
+          "type": "string",
+          "description": "Absolute local app-private file path to the stitched equirectangular image"
+        },
+        "initialYawDeg": {
+          "type": "number",
+          "description": "Initial horizontal viewing angle in degrees"
+        },
+        "initialPitchDeg": {
+          "type": "number",
+          "description": "Initial vertical viewing angle in degrees"
+        },
+        "orderIndex": {
+          "type": "integer",
+          "description": "Ordering position within the tour"
+        },
+        "captureIso": {
+          "type": "integer",
+          "description": "ISO sensitivity recorded or optimized during capture"
+        },
+        "exposureLocked": {
+          "type": "boolean",
+          "description": "Whether AE lock was active during capture"
+        },
+        "whiteBalanceLocked": {
+          "type": "boolean",
+          "description": "Whether AWB lock was active during capture"
+        },
+        "stabilizationEnabled": {
+          "type": "boolean",
+          "description": "Whether OIS/EIS stabilization was enabled during capture"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": [
+        "userId",
+        "tourId",
+        "title",
+        "roomTag",
+        "sourceType",
+        "localImagePath",
+        "initialYawDeg",
+        "initialPitchDeg",
+        "orderIndex",
+        "captureIso",
+        "exposureLocked",
+        "whiteBalanceLocked",
+        "stabilizationEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Hotspot": {
+      "title": "Hotspot",
+      "description": "An interactive spherical hotspot or AR object anchored in a 360 scene.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID"
+        },
+        "tourId": {
+          "type": "string",
+          "description": "Parent tour document ID"
+        },
+        "sceneId": {
+          "type": "string",
+          "description": "Scene ID containing this hotspot"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["PORTAL", "INFO", "AR_OBJECT", "HIGHLIGHT"],
+          "description": "Interactive hotspot type"
+        },
+        "label": {
+          "type": "string",
+          "description": "Short label displayed on the marker"
+        },
+        "detailText": {
+          "type": "string",
+          "description": "Detailed description shown when tapped"
+        },
+        "targetSceneId": {
+          "type": "string",
+          "description": "Destination scene ID for PORTAL hotspots"
+        },
+        "yawDeg": {
+          "type": "number",
+          "description": "Spherical yaw angle in degrees"
+        },
+        "pitchDeg": {
+          "type": "number",
+          "description": "Spherical pitch angle in degrees"
+        },
+        "arDistanceMeters": {
+          "type": "number",
+          "description": "Simulated AR spatial depth in meters"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": [
+        "userId",
+        "tourId",
+        "sceneId",
+        "type",
+        "label",
+        "detailText",
+        "targetSceneId",
+        "yawDeg",
+        "pitchDeg",
+        "arDistanceMeters",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ArSpatialPin": {
+      "title": "ArSpatialPin",
+      "description": "An Augmented Reality spatial pin anchored by compass azimuth, elevation, and distance.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID"
+        },
+        "tourId": {
+          "type": "string",
+          "description": "Parent tour document ID"
+        },
+        "linkedSceneId": {
+          "type": "string",
+          "description": "Optional scene ID opened when stepping into an AR portal"
+        },
+        "title": {
+          "type": "string",
+          "description": "Title of the AR spatial pin"
+        },
+        "note": {
+          "type": "string",
+          "description": "Informational note or measurement label"
+        },
+        "pinType": {
+          "type": "string",
+          "enum": ["PORTAL", "INFO", "MEASUREMENT", "LANDMARK"],
+          "description": "Type of AR marker"
+        },
+        "azimuthDeg": {
+          "type": "number",
+          "description": "Compass azimuth angle in degrees"
+        },
+        "elevationDeg": {
+          "type": "number",
+          "description": "Vertical elevation angle in degrees"
+        },
+        "distanceMeters": {
+          "type": "number",
+          "description": "Estimated spatial distance in meters"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": [
+        "userId",
+        "tourId",
+        "linkedSceneId",
+        "title",
+        "note",
+        "pinType",
+        "azimuthDeg",
+        "elevationDeg",
+        "distanceMeters",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/tours/{tourId}": {
+      "schema": { "$ref": "#/entities/Tour" },
+      "description": "User-owned virtual tour projects"
+    },
+    "/users/{userId}/tours/{tourId}/scenes/{sceneId}": {
+      "schema": { "$ref": "#/entities/TourScene" },
+      "description": "360 panoramic scenes belonging to a tour"
+    },
+    "/users/{userId}/tours/{tourId}/hotspots/{hotspotId}": {
+      "schema": { "$ref": "#/entities/Hotspot" },
+      "description": "Interactive spherical hotspots placed inside scenes"
+    },
+    "/users/{userId}/tours/{tourId}/arPins/{pinId}": {
+      "schema": { "$ref": "#/entities/ArSpatialPin" },
+      "description": "Live camera AR spatial pins and portals"
+    }
+  }
+}
